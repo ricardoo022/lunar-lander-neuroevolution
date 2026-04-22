@@ -336,8 +336,8 @@ if __name__ == '__main__':
     #render_mode = None
 
     #--to test the evolved controller with visualisation--
-    evolve = False
-    render_mode = 'human'
+    # evolve = False
+    # render_mode = 'human'
     
     
     if evolve:
