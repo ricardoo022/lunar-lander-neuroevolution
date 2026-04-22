@@ -84,52 +84,61 @@ def check_successful_landing(observation):
     return False
 
 def objective_function(observation_history):
-    last_obs = observation_history[-1]
+    obs = observation_history[-1]
 
-    x, y = last_obs[0], last_obs[1]
-    vx, vy = last_obs[2], last_obs[3]
-    theta, omega = last_obs[4], last_obs[5]
-    leg_l, leg_r = last_obs[6], last_obs[7]
+    x, y = obs[0], obs[1]
+    vx, vy = obs[2], obs[3]
+    theta, omega = obs[4], obs[5]
+    leg_l, leg_r = obs[6], obs[7]
 
     fitness = 0.0
-
+    
     # Penalize distance from the landing zone center.
     fitness -= 3.0 * abs(x)
     fitness -= 2.0 * abs(y)
-
+    
     # Penalize unsafe motion and rotation.
-    fitness -= 8.0 * abs(vy)
     fitness -= 3.0 * abs(vx)
+    fitness -= 6.0 * abs(vy)
     fitness -= 2.0 * abs(theta)
     fitness -= 1.0 * abs(omega)
 
     # Heavy penalty for hard contact with any leg.
     if (leg_l or leg_r) and vy < -0.5:
         fitness -= 200.0
-
     # Small reward for soft leg contact.
     elif leg_l or leg_r:
-        fitness += 5.0 * leg_l
-        fitness += 5.0 * leg_r
+        fitness += 5.0 * leg_l + 5.0 * leg_r
 
-    # Bonus for meeting the landing success conditions.
-    success = check_successful_landing(last_obs)
+    # Check the last part of the flight near the landing pad.
+    safe_zone_steps = 0
+    safe_zone_penalty = 0.0
+    for h in observation_history:
+        hx, hy = h[0], h[1]
+        hvx, hvy = h[2], h[3]
+        htheta, homega = h[4], h[5]
+
+        in_pad = abs(hx) <= 0.2
+        near_ground = hy <= 0.35
+        if in_pad and near_ground:
+            safe_zone_steps += 1
+
+            # Reward calm motion near the pad.
+            if hvy > -0.05:
+                safe_zone_penalty += 1.5 * (hvy + 0.05)
+
+            safe_zone_penalty += 0.8 * abs(hvx)
+            safe_zone_penalty += 0.8 * abs(homega)
+            safe_zone_penalty += 0.5 * abs(htheta)
+
+    if safe_zone_steps > 0:
+        fitness -= safe_zone_penalty / safe_zone_steps
+        fitness += 8.0
+
+    # Give a bonus for a successful landing.
+    success = check_successful_landing(obs)
     if success:
-        fitness += 100.0
-
-    # After touchdown, penalize unnecessary movement.
-    grounded_steps = 0
-    unnecessary_thrust = 0.0
-    for obs in observation_history:
-        if obs[6] == 1 and obs[7] == 1:
-            grounded_steps += 1
-            unnecessary_thrust += abs(obs[2])
-            unnecessary_thrust += abs(obs[3])
-            unnecessary_thrust += abs(obs[5])
-
-    # Normalize the post-touchdown penalty by grounded duration.
-    if grounded_steps > 0:
-        fitness -= 1.5 * (unnecessary_thrust / grounded_steps)
+        fitness += 120.0
 
     return fitness, success
 
@@ -327,8 +336,8 @@ if __name__ == '__main__':
     #render_mode = None
 
     #--to test the evolved controller with visualisation--
-    # evolve = False
-    # render_mode = 'human'
+    evolve = False
+    render_mode = 'human'
     
     
     if evolve:
