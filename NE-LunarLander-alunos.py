@@ -1,5 +1,6 @@
 import random
 import copy
+import sys
 import numpy as np
 import gymnasium as gym 
 import os
@@ -67,80 +68,31 @@ def check_successful_landing(observation):
         return True
     return False
 
-def check_successful_landing(observation):
-    x = observation[0]
-    vy = observation[3]
-    theta = observation[4]
-    contact_left = observation[6]
-    contact_right = observation[7]
-
-    legs_touching = contact_left == 1 and contact_right == 1
-    on_landing_pad = abs(x) <= 0.2
-    stable_velocity = vy > -0.2
-    stable_orientation = abs(theta) < np.deg2rad(20)
-
-    if legs_touching and on_landing_pad and stable_velocity and stable_orientation:
-        return True
-    return False
-
 def objective_function(observation_history):
     obs = observation_history[-1]
-
-    x, y = obs[0], obs[1]
-    vx, vy = obs[2], obs[3]
-    theta, omega = obs[4], obs[5]
+    x, y    = obs[0], obs[1]
+    vx, vy  = obs[2], obs[3]
+    theta   = obs[4]
+    omega   = obs[5]
     leg_l, leg_r = obs[6], obs[7]
 
     fitness = 0.0
-    
-    # Penalize distance from the landing zone center.
     fitness -= 3.0 * abs(x)
     fitness -= 2.0 * abs(y)
-    
-    # Penalize unsafe motion and rotation.
     fitness -= 3.0 * abs(vx)
     fitness -= 6.0 * abs(vy)
-    fitness -= 2.0 * abs(theta)
-    fitness -= 1.0 * abs(omega)
+    fitness -= 5.0 * abs(theta)
+    fitness -= 2.0 * abs(omega)
 
-    # Heavy penalty for hard contact with any leg.
     if (leg_l or leg_r) and vy < -0.5:
         fitness -= 200.0
-    # Small reward for soft leg contact.
     elif leg_l or leg_r:
-        fitness += 5.0 * leg_l + 5.0 * leg_r
+        fitness += 5.0 * (leg_l + leg_r)
 
-    # Check the last part of the flight near the landing pad.
-    safe_zone_steps = 0
-    safe_zone_penalty = 0.0
-    for h in observation_history:
-        hx, hy = h[0], h[1]
-        hvx, hvy = h[2], h[3]
-        htheta, homega = h[4], h[5]
+    if check_successful_landing(obs):
+        fitness += 150.0
 
-        in_pad = abs(hx) <= 0.2
-        near_ground = hy <= 0.35
-        if in_pad and near_ground:
-            safe_zone_steps += 1
-
-            # Reward calm motion near the pad.
-            if hvy > -0.05:
-                safe_zone_penalty += 1.5 * (hvy + 0.05)
-
-            safe_zone_penalty += 0.8 * abs(hvx)
-            safe_zone_penalty += 0.8 * abs(homega)
-            safe_zone_penalty += 0.5 * abs(htheta)
-
-    if safe_zone_steps > 0:
-        fitness -= safe_zone_penalty / safe_zone_steps
-        fitness += 8.0
-
-    # Give a bonus for a successful landing.
-    success = check_successful_landing(obs)
-    if success:
-        fitness += 120.0
-
-    return fitness, success
+    return fitness, check_successful_landing(observation_history[-2])
 
 def simulate(genotype, render_mode = None, seed=None, env = None):
     #Simulates an episode of Lunar Lander, evaluating an individual
@@ -326,18 +278,20 @@ def load_bests(fname):
 
 if __name__ == '__main__':
 
-    #Pick a setting from below
-    #--to evolve the controller--    
-    evolve = True
-    render_mode = None
-
-    #--to test the evolved controller without visualisation--
-    #evolve = False
-    #render_mode = None
-
-    #--to test the evolved controller with visualisation--
-    # evolve = False
-    # render_mode = 'human'
+    evolve_or_test = int(sys.argv[1])
+    
+    if evolve_or_test == 0:
+        #--to evolve the controller--    
+        evolve = True
+        render_mode = None
+    elif evolve_or_test == 1:
+        #--to test the evolved controller without visualisation--
+        evolve = False
+        render_mode = None
+    elif evolve_or_test == 2:
+        #--to test the evolved controller with visualisation--
+        evolve = False
+        render_mode = 'human'
     
     
     if evolve:
