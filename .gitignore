@@ -1,0 +1,19 @@
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Training logs and generated experiment folders
+log*.txt
+*_shape8-12-2_*/
+Logs_*/
+enunciado.pdf
+
+# Local tooling and operating-system files
+.pytest_cache/
+.mypy_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

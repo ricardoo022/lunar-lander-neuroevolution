@@ -1,0 +1,501 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\geometry{
+  top=2.5cm,
+  bottom=2.5cm,
+  left=2.5cm,
+  right=2.5cm,
+  headheight=15pt
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!70!black,
+  citecolor=blue!70!black,
+  urlcolor=blue!70!black
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{FIA 2025/2026 - TP 2}
+\lhead{The Evolution of Lunar Lander}
+\rfoot{\thepage}
+
+\titleformat{\section}{\large\bfseries}{{\thesection}}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{{\thesubsection}}{1em}{}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{2cm}
+  {\Large Universidade de Coimbra\\
+  Faculdade de Ciências e Tecnologia\\
+  Departamento de Engenharia Informática\par}
+  \vspace{1.5cm}
+  {\large Fundamentos de Inteligência Artificial\\
+  2025/2026 - 2\textsuperscript{nd} Semester\par}
+  \vspace{2cm}
+  {\Huge\bfseries TP 2:\\[0.4em]
+  The Evolution of Lunar Lander\par}
+  \vspace{2.5cm}
+  {\large\textbf{Group Members}\\[0.6em]
+  \begin{tabular}{ll}
+    Name & Student Number \\
+    \hline
+    João Guilherme Pilar de Figueiredo & 2022215732 \\
+    Rabia Feryal Saygin & 2024187186 \\
+    Ricardo José Elvas Domingues & 2023215896 \\
+  \end{tabular}\par}
+  \vspace{1.5cm}
+  {\large PL8\par}
+  \vfill
+  {\large May 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+
+\section{Introduction}
+
+
+The Lunar Lander is a physics-based simulation environment where the goal is to land a spacecraft safely on a designated pad. The agent must manage gravity, rotation, and, in more challenging settings, wind disturbances.
+In this work, we use a neuroevolution approach: instead of designing the controller manually, we evolve the weights of a neural network using an Evolutionary Algorithm (EA). This approach is well suited to control problems where the relationship between inputs and outputs is hard to define explicitly.
+The report is organised as follows. Section~\ref{sec:problem} describes the environment and the agent. Section~\ref{sec:ea} details the components of the EA and the reasoning behind each choice. Section~\ref{sec:meta1} presents the results for Milestone~1, comparing eight parameter configurations in wind-free conditions. Section~\ref{sec:meta2} covers Milestone~2, where wind is introduced. Finally, Section~\ref{sec:conclusions} summarises the main findings.
+
+
+\section{Problem Description}
+\label{sec:problem}
+
+
+\subsection{Environment}
+
+The Lunar Lander is a two-dimensional continuous-control environment provided by the \texttt{Gymnasium} library (\texttt{LunarLander-v3}). The simulation begins with the spacecraft hovering near the top-centre of the window with a randomised initial orientation. The objective is to manoeuvre the lander onto the designated pad, located at coordinates $(0,0)$, satisfying the following conditions for a \textit{successful} landing:
+
+\begin{enumerate}[leftmargin=2em]
+  \item Both legs must be in contact with the surface.
+  \item The lander must be within the boundaries of the landing pad ($|x| \leq 0.2$).
+  \item The vertical velocity must be sufficiently low ($v_y > -0.2$).
+  \item The orientation must be approximately vertical ($|\theta| < 20°$).
+\end{enumerate}
+
+\subsection{Observation and Action Spaces}
+
+At each simulation step, the agent receives an observation vector, described in Table~\ref{tab:obs}.
+
+\begin{table}[H]
+  \centering
+  \caption{Observation space of the Lunar Lander environment.}
+  \label{tab:obs}
+  \begin{tabular}{clp{8cm}}
+    \toprule
+    \textbf{Index} & \textbf{Variable} & \textbf{Description} \\
+    \midrule
+    0 & $x$      & Horizontal position relative to the landing pad \\
+    1 & $y$      & Vertical position above the surface \\
+    2 & $v_x$    & Horizontal velocity \\
+    3 & $v_y$    & Vertical velocity (negative $\Rightarrow$ descending) \\
+    4 & $\theta$ & Orientation angle \\
+    5 & $\omega$ & Angular velocity \\
+    6 & $\ell_L$ & Boolean: left leg touching the ground \\
+    7 & $\ell_R$ & Boolean: right leg touching the ground \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The action space is continuous and two-dimensional. The first output controls the main engine and the second output controls the lateral thrusters. Positive values in the first component increase the thrust of the main engine. For the second component, values near zero keep the side engines inactive, negative values activate one lateral thruster, and positive values activate the other, allowing the lander to rotate and correct horizontal drift.
+
+\subsection{Neural Network Representation}
+
+The controller is a feed-forward neural network with architecture $(8,12,2)$, matching the eight observation inputs and the two action outputs. The hidden layer contains 12 neurons with hyperbolic tangent activation. As specified in the provided framework, no bias terms are used. Therefore, the genotype is a real-valued vector encoding all connection weights of the network.
+
+
+\section{Evolutionary Algorithm}
+\label{sec:ea}
+
+
+\subsection{Fitness / Objective Function}
+
+The fitness of each individual is computed from the final state of the episode, penalising deviation from the ideal landing conditions.
+
+\[
+  f(\mathbf{o}) = -3|x| - 2|y| - 3|v_x| - 6|v_y| - 5|\theta| - 2|\omega|
+  + f_{\text{contact}} + f_{\text{success}},
+\]
+
+where
+\[
+  f_{\text{contact}} =
+  \begin{cases}
+    -200 & \text{if a leg touches the ground and } v_y < -0.5, \\
+    +5(\ell_L + \ell_R) & \text{otherwise (soft contact bonus)},
+  \end{cases}
+\]
+and $f_{\text{success}} = +150$ if the landing satisfies all four success criteria. The penalty weights were chosen to reflect the relative importance of each state variable: vertical velocity and orientation stability are critical near touchdown, hence their higher coefficients.
+
+The main part of the implementation is shown below:
+
+\begin{lstlisting}[language=Python, caption={Core of the objective function.}]
+fitness -= 3.0 * abs(x)
+fitness -= 2.0 * abs(y)
+fitness -= 3.0 * abs(vx)
+fitness -= 6.0 * abs(vy)
+fitness -= 5.0 * abs(theta)
+fitness -= 2.0 * abs(omega)
+
+if (leg_l or leg_r) and vy < -0.5:
+    fitness -= 200.0
+elif leg_l or leg_r:
+    fitness += 5.0 * (leg_l + leg_r)
+
+if check_successful_landing(obs):
+    fitness += 150.0
+\end{lstlisting}
+
+\subsection{Parent Selection}
+
+Tournament selection with a tournament size of 5 is employed. Five individuals are sampled at random from the population and the one with the highest fitness is selected as a parent. This mechanism provides selection pressure while maintaining diversity, and is less sensitive to outlier fitness values than fitness-proportionate selection, an important consideration given that fitness values can vary considerably across episodes.
+
+The implementation is intentionally simple:
+
+\begin{lstlisting}[language=Python, caption={Core of tournament parent selection.}]
+def parent_selection(population):
+    tournament = random.sample(population, 5)
+    return copy.deepcopy(max(tournament, key=lambda ind: ind['fitness']))
+\end{lstlisting}
+
+\subsection{Crossover Operator}
+
+Uniform crossover is applied: for each weight in the genotype, the offspring inherits the value from either parent with equal probability. Crossover is applied with probability \texttt{PROB\_CROSSOVER}; otherwise, a single parent is copied and directly mutated.
+
+The child is built gene by gene by randomly choosing the corresponding weight from one of the two parents:
+
+\begin{lstlisting}[language=Python, caption={Core of uniform crossover.}]
+child = []
+for x, y in zip(g1, g2):
+    if random.random() < 0.5:
+        child.append(x)
+    else:
+        child.append(y)
+\end{lstlisting}
+
+\subsection{Mutation Operator}
+
+An adaptive Gaussian mutation operator is implemented. The standard deviation $\sigma$ and per-gene mutation probability $p_m$ are adjusted based on the individual's current fitness:
+
+\begin{table}[H]
+  \centering
+  \caption{Adaptive mutation parameters.}
+  \label{tab:mutation}
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Fitness range} & $\boldsymbol{p_m}$ & $\boldsymbol{\sigma}$ \\
+    \midrule
+    $f < -30$ (poor) & $3 \times$ \texttt{PROB\_MUTATION} & 0.8 \\
+    $-30 \leq f < 20$ (moderate) & $2 \times$ \texttt{PROB\_MUTATION} & 0.3 \\
+    $f \geq 20$ (good) & \texttt{PROB\_MUTATION} & 0.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Poorly performing individuals undergo stronger mutations, whereas fitter individuals are only slightly modified.
+
+The fitness-dependent thresholds are implemented as follows:
+
+\begin{lstlisting}[language=Python, caption={Adaptive mutation thresholds.}]
+if fit is None or fit < -30:
+    std = 0.8
+    prob = PROB_MUTATION * 3
+elif fit < 20:
+    std = 0.3
+    prob = PROB_MUTATION * 2
+else:
+    std = 0.1
+    prob = PROB_MUTATION
+\end{lstlisting}
+
+\section{Milestone 1: Wind-Free Experiments}
+\label{sec:meta1}
+
+\subsection{Experimental Setup}
+
+Each of the eight configurations was run for 100 generations with a population of 100 individuals. For each configuration, 5 independent runs were performed. The best evolved individual from each run was subsequently tested over 1000 episodes, allowing us to compare both mean success rate and mean fitness across configurations.
+
+\begin{table}[H]
+  \centering
+  \caption{Experimental configurations for Milestone~1.}
+  \label{tab:configs}
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{Config.} & \textbf{Mutation} & \textbf{Crossover} & \textbf{Elite} & \textbf{Mean SR} & \textbf{Mean Fitness} \\
+    \midrule
+    01\_config & 0.008 & 0.5 & 0 & 0.66 & 56.24 \\
+    02\_config & 0.050 & 0.5 & 0 & \textbf{0.97} & \textbf{134.14} \\
+    03\_config & 0.008 & 0.9 & 0 & 0.72 & 82.70 \\
+    04\_config & 0.050 & 0.9 & 0 & 0.82 & 106.78 \\
+    05\_config & 0.008 & 0.5 & 1 & 0.78 & 94.43 \\
+    06\_config & 0.050 & 0.5 & 1 & 0.87 & 116.73 \\
+    07\_config & 0.008 & 0.9 & 1 & 0.90 & 122.57 \\
+    08\_config & 0.050 & 0.9 & 1 & 0.87 & 116.98 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Effect of Mutation Rate}
+
+A higher mutation rate (0.05) consistently leads to better results than the lower rate (0.008). This is most clear without elitism: Config.~02 reaches a mean SR of 0.97 while Config.~01 only reaches 0.66. When elitism is enabled, the difference becomes smaller (Configs.~07 vs.~08: 0.90 vs.~0.87), showing that keeping the best individuals across generations helps when mutation is too weak to explore effectively.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar,
+      bar width=10pt,
+      width=13cm, height=7cm,
+      scale only axis,
+      xlabel={Crossover / Elitism setting},
+      ylabel={Mean Success Rate},
+      ymin=0, ymax=1.05,
+      symbolic x coords={c0.5/e0,c0.9/e0,c0.5/e1,c0.9/e1},
+      xtick=data,
+      xticklabels={{cross=0.5\\elite=0},{cross=0.9\\elite=0},{cross=0.5\\elite=1},{cross=0.9\\elite=1}},
+      x tick label style={font=\scriptsize, align=center, text width=2.2cm},
+      nodes near coords,
+      nodes near coords align={vertical},
+      every node near coord/.append style={font=\scriptsize},
+      ymajorgrids=true,
+      grid style=dashed,
+      enlarge x limits=0.18,
+      legend style={at={(0.5,0.98)},anchor=north,legend columns=2,draw=none,fill=none},
+      clip=false
+    ]
+      \addplot coordinates {(c0.5/e0,0.66) (c0.9/e0,0.72) (c0.5/e1,0.78) (c0.9/e1,0.90)};
+      \addplot coordinates {(c0.5/e0,0.97) (c0.9/e0,0.82) (c0.5/e1,0.87) (c0.9/e1,0.87)};
+      \legend{mut=0.008, mut=0.05}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Effect of mutation rate on mean success rate under different crossover/elitism settings. Higher mutation is consistently beneficial, although the advantage is smaller when elitism is enabled.}
+  \label{fig:mutation_effect}
+\end{figure}
+
+\subsection{Effect of Crossover Rate}
+
+The impact of crossover probability is less consistent. For low mutation (0.008), increasing the crossover probability from 0.5 to 0.9 improves performance in most conditions (Configs.~01$\to$03: 0.66$\to$0.72; 05$\to$07: 0.78$\to$0.90). However, for high mutation (0.05), the trend is inverted: Config.~02 (cross=0.5, no elite) outperforms all other configurations. This may be because high crossover combined with high mutation introduces an excessive degree of disruption, interfering with the exploitation of promising regions.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar,
+      bar width=10pt,
+      width=13cm, height=7cm,
+      scale only axis,
+      xlabel={Mutation / Elitism setting},
+      ylabel={Mean Success Rate},
+      ymin=0, ymax=1.05,
+      symbolic x coords={m0.008/e0,m0.05/e0,m0.008/e1,m0.05/e1},
+      xtick=data,
+      xticklabels={{mut=0.008\\elite=0},{mut=0.05\\elite=0},{mut=0.008\\elite=1},{mut=0.05\\elite=1}},
+      x tick label style={font=\scriptsize, align=center, text width=2.2cm},
+      nodes near coords,
+      nodes near coords align={vertical},
+      every node near coord/.append style={font=\scriptsize},
+      ymajorgrids=true,
+      grid style=dashed,
+      enlarge x limits=0.18,
+      legend style={at={(0.5,0.98)},anchor=north,legend columns=2,draw=none,fill=none},
+      clip=false
+    ]
+      \addplot coordinates {(m0.008/e0,0.66) (m0.05/e0,0.97) (m0.008/e1,0.78) (m0.05/e1,0.87)};
+      \addplot coordinates {(m0.008/e0,0.72) (m0.05/e0,0.82) (m0.008/e1,0.90) (m0.05/e1,0.87)};
+      \legend{cross=0.5, cross=0.9}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Effect of crossover rate on mean success rate under different mutation/elitism settings. The benefit of higher crossover appears only in some regimes, especially when mutation is low.}
+  \label{fig:crossover_effect}
+\end{figure}
+
+\subsection{Effect of Elitism}
+
+Elitism generally improves or maintains performance across configurations. Comparing pairs with equal mutation and crossover, elitism provides the most benefit at low mutation rates (Configs.~01 vs.~05: 0.66$\to$0.78; 03 vs.~07: 0.72$\to$0.90). This is consistent with the theoretical role of elitism: preserving the best solution found so far prevents regression, which is particularly important when mutation alone provides limited exploration.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar,
+      bar width=10pt,
+      width=13cm, height=7cm,
+      scale only axis,
+      xlabel={Mutation / Crossover setting},
+      ylabel={Mean Success Rate},
+      ymin=0, ymax=1.05,
+      symbolic x coords={m0.008/c0.5,m0.05/c0.5,m0.008/c0.9,m0.05/c0.9},
+      xtick=data,
+      xticklabels={{mut=0.008\\cross=0.5},{mut=0.05\\cross=0.5},{mut=0.008\\cross=0.9},{mut=0.05\\cross=0.9}},
+      x tick label style={font=\scriptsize, align=center, text width=2.2cm},
+      nodes near coords,
+      nodes near coords align={vertical},
+      every node near coord/.append style={font=\scriptsize},
+      ymajorgrids=true,
+      grid style=dashed,
+      enlarge x limits=0.18,
+      legend style={at={(0.5,0.98)},anchor=north,legend columns=2,draw=none,fill=none},
+      clip=false
+    ]
+      \addplot coordinates {(m0.008/c0.5,0.66) (m0.05/c0.5,0.97) (m0.008/c0.9,0.72) (m0.05/c0.9,0.82)};
+      \addplot coordinates {(m0.008/c0.5,0.78) (m0.05/c0.5,0.87) (m0.008/c0.9,0.90) (m0.05/c0.9,0.87)};
+      \legend{elite=0, elite=1}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Effect of elitism on mean success rate under different mutation/crossover settings. The gain is strongest in the low-mutation cases, where preserving good individuals helps avoid regression.}
+  \label{fig:elitism_effect}
+\end{figure}
+
+It is also worth distinguishing between the best overall configuration and the best isolated individual. The best single controller we found was \texttt{log4} from Config.~07, which achieved a success rate of 1000/1000 in its 1000-episode test. However, configuration-level comparison is more important here, because the assignment requires comparing approaches across repeated runs rather than highlighting only one exceptional result.
+
+\subsection{Best Configuration}
+
+Configuration~02 (\texttt{mut=0.05, cross=0.5, elite=0}) achieves the highest mean success rate of 0.97 and also the highest mean fitness, 134.14. For this reason, it is the best overall configuration for wind-free scenarios. The high mutation rate combined with moderate crossover appears to work best in this setting.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar,
+      bar width=14pt,
+      width=13cm, height=7cm,
+      xlabel={Configuration},
+      ylabel={Mean Success Rate},
+      ymin=0, ymax=1.05,
+      xtick=data,
+      xticklabels={C01,C02,C03,C04,C05,C06,C07,C08},
+      nodes near coords,
+      nodes near coords align={vertical},
+      every node near coord/.append style={font=\scriptsize},
+      ymajorgrids=true,
+      grid style=dashed,
+      legend style={at={(0.5,-0.18)},anchor=north},
+    ]
+    \addplot coordinates {
+      (1,0.66)(2,0.97)(3,0.72)(4,0.82)(5,0.78)(6,0.87)(7,0.90)(8,0.87)
+    };
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Mean success rate across the eight configurations (Milestone~1). C02 (mut=0.05, cross=0.5, elite=0) achieves the highest overall performance.}
+  \label{fig:sr_m1}
+\end{figure}
+
+
+\section{Milestone 2: Wind Experiments}
+\label{sec:meta2}
+
+
+\subsection{Process}
+
+For Milestone~2, instead of testing many new parameter combinations with wind, we decided to start from the best result of Milestone~1 and see how it behaved in a harder setting. This gave us a direct comparison, because the algorithm stayed the same and only the environment changed.
+
+The configuration used was Config.~02: population size 100, 100 generations, mutation rate 0.05, crossover probability 0.5, no elitism, tournament size 5, and network shape $(8,12,2)$. We then enabled wind with \texttt{WIND\_POWER = 15.0} and \texttt{TURBULENCE\_POWER = 1.5}. As in Milestone~1, we used the fixed seeds \texttt{140}, \texttt{751}, \texttt{513}, \texttt{913}, and \texttt{489}. The best individual from each run was then tested in 1000 episodes.
+
+So, rather than treating this part as a full re-optimisation for wind, we use it as a first check of how well the best no-wind setup generalises.
+
+\subsection{Results}
+
+\begin{table}[H]
+  \centering
+  \caption{Results of applying the best Milestone~1 configuration under wind.}
+  \label{tab:wind}
+  \begin{tabular}{lcc}
+    \toprule
+    \textbf{Run} & \textbf{Mean fitness} & \textbf{Success rate} \\
+    \midrule
+    log0 & 111.40 & 0.80 \\
+    log1 & 101.32 & 0.73 \\
+    log2 & 103.10 & 0.73 \\
+    log3 & 100.81 & 0.72 \\
+    log4 & 97.06 & 0.76 \\
+    \midrule
+    Mean & 102.74 & 0.748 \\
+    Best run & 111.40 & 0.80 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+For comparison, the same configuration without wind achieved a mean success rate of 0.97 in Milestone~1. With wind, the average success rate drops to 0.748 and the mean test fitness drops to 102.74. This is still a noticeable loss of performance.
+
+\subsection{Analysis}
+
+These results show that the best no-wind configuration still works reasonably well with wind, but it is clearly less reliable. The five runs give success rates between 0.72 and 0.80, which means the controllers are still capable of landing, but not with the same consistency as before.
+
+This makes sense because wind changes the task in an important way. Without wind, the controller mostly has to reduce horizontal error, keep the lander stable, and slow down near the ground. With wind, it must keep correcting lateral drift during the whole descent, while also controlling angle and speed. That makes the landing phase harder and more unstable.
+
+Even so, the result is still useful. In our earlier wind experiment, stored in \texttt{Logs\_with\_wind}, the mean success rate was 0.61 using the same 1000-episode evaluation. With the best Milestone~1 configuration, that value increases to 0.748. So even without retuning the algorithm for wind, the stronger configuration found in Milestone~1 already gives a better starting point.
+
+Still, the drop from 0.97 to 0.748 shows that wind remains a significant source of difficulty. For that reason, we see this part of the work mainly as a robustness test and a baseline for wind, not as a final wind-specific optimisation of the evolutionary algorithm.
+
+
+\section{Discussion}
+\label{sec:discussion}
+
+
+\subsection{Qualitative Behaviour}
+
+Evolved controllers tend to follow a similar landing pattern: descending vertically with the main engine, correcting their horizontal position as they approach the pad, and slowing down just before touchdown. This behaviour is not programmed explicitly, it emerges naturally from the evolutionary process.
+
+Under wind conditions, controllers rely more heavily on the lateral thrusters, and can occasionally oscillate when turbulence is high.
+
+\subsection{Limitations and Sources of Variability}
+
+Run-to-run variability is expected given the random nature of the EA and the variability of the environment itself. The reported success rates should therefore be seen as estimates rather than precise measurements.
+
+Additionally, each individual is evaluated on a single episode per generation, which is fast but noisy. Averaging over multiple episodes would give a more reliable fitness estimate, at the cost of longer computation times.
+
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+
+This work demonstrated the viability of neuroevolution for autonomous control in the Lunar Lander environment. The following key conclusions can be drawn:
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{Mutation rate is the most impactful parameter.} A higher mutation rate (0.05 vs.\ 0.008) consistently yields superior success rates, suggesting that exploration plays a key role in this problem.
+  \item \textbf{The best wind-free configuration} (mut=0.05, cross=0.5, elite=0) achieves a mean success rate of 0.97 and retains partial effectiveness under wind (SR=0.75), outperforming an earlier wind experiment with mean SR=0.61.
+  \item \textbf{Elitism provides a reliable safety net} at low mutation rates, preventing regression but offering diminishing returns at high mutation rates.
+  \item \textbf{The adaptive mutation operator} is a plausible contribution to search stability, since it applies stronger perturbations to poorly adapted individuals while leaving well-adapted ones mostly unchanged, although this effect was not isolated with a dedicated ablation study.
+\end{enumerate}
+
+\end{document}

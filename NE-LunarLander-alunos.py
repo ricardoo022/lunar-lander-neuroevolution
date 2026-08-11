@@ -6,10 +6,10 @@ import gymnasium as gym
 import os
 from multiprocessing import Process, Queue
 
-# CONFIG
-ENABLE_WIND = False
+# CONFIGf
+ENABLE_WIND = True
 WIND_POWER = 15.0
-TURBULENCE_POWER = 0.0
+TURBULENCE_POWER = 1.5
 GRAVITY = -10.0
 RENDER_MODE = None
 TEST_EPISODES = 1000
@@ -291,7 +291,7 @@ if __name__ == '__main__':
     elif evolve_or_test == 2:
         #--to test the evolved controller with visualisation--
         evolve = False
-        render_mode = 'human'
+        render_mode = None
     
     
     if evolve:
@@ -309,7 +309,7 @@ if __name__ == '__main__':
     else:
         #test evolved individuals
         #pick the file to test
-        filename = 'log0.txt'
+        filename = sys.argv[2] if len(sys.argv) > 2 else '07_required_7_shape8-12-2_pop100_gen100_mut0.008_cross0.9_elite1_tour5_wind0/log4.txt'
         bests = load_bests(filename)
         b = bests[-1]
         SHAPE = b[1]

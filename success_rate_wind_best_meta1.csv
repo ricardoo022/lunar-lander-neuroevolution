@@ -1,0 +1,6 @@
+log,training_fitness,test_fitness_mean,success_rate,successes,episodes
+01_wind_best_meta1_shape8-12-2_pop100_gen100_mut0.05_cross0.5_elite0_tour5_wind1\log0.txt,137.8170166015625,111.39876,0.8,80,100
+01_wind_best_meta1_shape8-12-2_pop100_gen100_mut0.05_cross0.5_elite0_tour5_wind1\log4.txt,137.8323974609375,97.06152,0.76,76,100
+01_wind_best_meta1_shape8-12-2_pop100_gen100_mut0.05_cross0.5_elite0_tour5_wind1\log2.txt,137.84979248046875,103.09832,0.73,73,100
+01_wind_best_meta1_shape8-12-2_pop100_gen100_mut0.05_cross0.5_elite0_tour5_wind1\log1.txt,137.77801513671875,101.32048,0.73,73,100
+01_wind_best_meta1_shape8-12-2_pop100_gen100_mut0.05_cross0.5_elite0_tour5_wind1\log3.txt,137.76583862304688,100.80961,0.72,72,100
